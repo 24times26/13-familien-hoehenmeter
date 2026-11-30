@@ -1,24 +1,172 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de-CH">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Familien-Höhenmeter · Tür 13</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Familien-Höhenmeter · Tür 13 · 24times26</title>
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0f172a; color: #e2e8f0;
-         font-family: system-ui, -apple-system, sans-serif; text-align: center; padding: 24px; box-sizing: border-box; }
-  .logo { font-size: 72px; }
-  h1 { margin: 8px 0; }
-  p { max-width: 32rem; line-height: 1.5; color: #94a3b8; }
-  a { color: #fbbf24; }
+  :root { --bg:#0f172a; --fg:#e2e8f0; --mut:#94a3b8; --acc:#fbbf24; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; min-height:100%; background:var(--bg); color:var(--fg);
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
+  header { display:flex; justify-content:space-between; align-items:center; padding:12px 14px; flex-wrap:wrap; gap:8px; }
+  h1 { font-size:20px; margin:0; }
+  button { font:inherit; font-weight:700; border:0; border-radius:14px; padding:12px 18px; font-size:16px;
+    background:var(--acc); color:#1f2937; cursor:pointer; }
+  button:active { transform:scale(.97); }
+  button.ghost { background:rgba(148,163,184,.18); color:var(--fg); border:1px solid rgba(148,163,184,.4); }
+  button.small { padding:8px 12px; font-size:14px; }
+  .wrap { max-width:640px; margin:0 auto; padding:0 14px 30px; }
+  .card { background:rgba(148,163,184,.1); border:1px solid rgba(148,163,184,.3); border-radius:16px; padding:14px; margin-bottom:12px; }
+  .members { display:flex; flex-wrap:wrap; gap:8px; }
+  .member { display:flex; align-items:center; gap:8px; background:#1e293b; border-radius:999px; padding:8px 12px; font-weight:700; }
+  .member .x { cursor:pointer; color:#f87171; font-weight:900; padding:0 4px; }
+  input, select { font:inherit; font-size:17px; padding:10px 12px; border-radius:10px; border:1px solid rgba(148,163,184,.4); background:#1e293b; color:var(--fg); }
+  label { display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--mut); font-weight:600; margin-bottom:10px; }
+  canvas { width:100%; border-radius:16px; display:block; background:linear-gradient(180deg,#0c1a33,#0f172a); }
+  .rank { display:flex; flex-direction:column; gap:6px; }
+  .rank .r { display:flex; justify-content:space-between; background:#1e293b; border-radius:12px; padding:10px 14px; font-weight:700; }
+  .rank .bar { height:8px; border-radius:99px; background:rgba(251,191,36,.25); margin-top:6px; overflow:hidden; }
+  .rank .bar i { display:block; height:100%; background:var(--acc); }
+  .total { font-size:22px; font-weight:900; color:var(--acc); }
+  .hint { color:var(--mut); font-size:14px; line-height:1.5; }
 </style>
 </head>
 <body>
-<main>
-  <div class="logo">🏔️</div>
-  <h1>Familien-Höhenmeter</h1>
-  <p>Die Familie sammelt Treppen und Spaziergänge bis zum Eiger-Gipfel.</p>
-  <p>Tür 13 öffnet am 13. Dezember. · <a href="https://github.com/24times26/mng-overview">24times26</a></p>
-</main>
+<header>
+  <h1>⛰️ Familien-Höhenmeter</h1>
+  <span class="total" id="total">0 m</span>
+</header>
+<div class="wrap">
+  <div class="card">
+    <div class="k" style="font-size:13px;color:var(--mut);font-weight:700;margin-bottom:8px;">Familienmitglieder</div>
+    <div class="members" id="members"></div>
+    <div style="display:flex;gap:8px;margin-top:10px;">
+      <input id="newMember" placeholder="Name …" maxlength="16" style="flex:1;">
+      <button id="addMember">+ Hinzufügen</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="font-size:13px;color:var(--mut);font-weight:700;margin-bottom:8px;">Eintrag hinzufügen</div>
+    <label>Wer?
+      <select id="fWho"></select>
+    </label>
+    <label>Art
+      <select id="fType">
+        <option value="stairs">Treppen steigen (× 3 m pro Stockwerk)</option>
+        <option value="hike">Spaziergang mit Höhenmetern</option>
+      </select>
+    </label>
+    <label id="fValLabel">Stockwerke
+      <input id="fVal" type="number" min="1" max="5000" value="10">
+    </label>
+    <button id="addEntry" style="width:100%;">Eintragen</button>
+  </div>
+
+  <div class="card">
+    <div style="font-size:13px;color:var(--mut);font-weight:700;margin-bottom:8px;">Der Eiger (3967 m) – gemeinsamer Fortschritt</div>
+    <canvas id="mountain" width="600" height="360"></canvas>
+  </div>
+
+  <div class="card">
+    <div style="font-size:13px;color:var(--mut);font-weight:700;margin-bottom:8px;">Rangliste</div>
+    <div class="rank" id="rank"></div>
+  </div>
+  <p class="hint">Alle Daten bleiben lokal auf diesem Gerät (localStorage). Stockwerke zählen 3 m, Spaziergänge nach Höhenmeter.</p>
+</div>
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const KEY = 'hoehenmeterData';
+  const EIGER = 3967;
+  let data = load();
+  function load() {
+    try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && Array.isArray(d.members)) return d; } catch (e) {}
+    return { members: ['Mama', 'Papa', 'Kind'], entries: [] };
+  }
+  function save() { localStorage.setItem(KEY, JSON.stringify(data)); }
+
+  function total() { return data.entries.reduce((s, e) => s + e.meters, 0); }
+  function perMember() {
+    const m = {};
+    data.members.forEach(n => m[n] = 0);
+    data.entries.forEach(e => { m[e.who] = (m[e.who] || 0) + e.meters; });
+    return m;
+  }
+
+  function render() {
+    save();
+    $('#total').textContent = total().toLocaleString('de-CH') + ' m / ' + EIGER.toLocaleString('de-CH') + ' m';
+    const mb = $('#members'); mb.innerHTML = '';
+    data.members.forEach((name, i) => {
+      const d = document.createElement('span');
+      d.className = 'member';
+      d.innerHTML = esc(name) + ' <span class="x" title="entfernen">✕</span>';
+      d.querySelector('.x').onclick = () => { data.members.splice(i, 1); render(); };
+      mb.appendChild(d);
+    });
+    const sel = $('#fWho'); sel.innerHTML = '';
+    data.members.forEach(n => { const o = document.createElement('option'); o.textContent = n; sel.appendChild(o); });
+    drawMountain();
+    const pm = perMember();
+    const rk = $('#rank'); rk.innerHTML = '';
+    const max = Math.max(1, ...Object.values(pm));
+    Object.entries(pm).sort((a, b) => b[1] - a[1]).forEach(([name, m]) => {
+      const d = document.createElement('div');
+      d.className = 'r';
+      d.innerHTML = '<span>' + esc(name) + '</span><span>' + m.toLocaleString('de-CH') + ' m</span>' +
+        '<div class="bar" style="flex-basis:100%"><i style="width:' + (m / max * 100) + '%"></i></div>';
+      d.style.flexWrap = 'wrap';
+      rk.appendChild(d);
+    });
+  }
+  function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+  function drawMountain() {
+    const cv = $('#mountain'), ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    // Berg
+    ctx.fillStyle = '#334155';
+    ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(W * 0.5, H * 0.06); ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath(); ctx.moveTo(W * 0.5, H * 0.06); ctx.lineTo(W * 0.38, H * 0.28); ctx.lineTo(W * 0.5, H * 0.22); ctx.lineTo(W * 0.62, H * 0.3); ctx.closePath(); ctx.fill();
+    // Gipfel-Markierung 3967 m
+    ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText('⛰️ Eiger 3967 m', W * 0.5, H * 0.045 + 4);
+    // Figur bei Fortschritt
+    const p = Math.min(1, total() / EIGER);
+    const y = H - (H * 0.94) * p - H * 0.03;
+    const x = W * 0.5 - (W * 0.5) * p * 0.9; // läuft die linke Flanke hoch
+    ctx.font = '30px serif';
+    ctx.fillText(p >= 1 ? '🏆' : '🚶', x, y);
+    ctx.fillStyle = '#4ade80'; ctx.font = 'bold 15px system-ui';
+    ctx.fillText(Math.round(p * 100) + ' %', x, y - 26);
+    // Basislinie
+    ctx.strokeStyle = 'rgba(148,163,184,.5)'; ctx.setLineDash([5, 5]);
+    ctx.beginPath(); ctx.moveTo(10, H - 4); ctx.lineTo(W - 10, H - 4); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  $('#addMember').onclick = () => {
+    const v = $('#newMember').value.trim();
+    if (v && !data.members.includes(v)) { data.members.push(v); $('#newMember').value = ''; render(); }
+  };
+  $('#fType').onchange = () => {
+    $('#fValLabel').firstChild.textContent = $('#fType').value === 'stairs' ? 'Stockwerke' : 'Höhenmeter (m)';
+    $('#fVal').value = $('#fType').value === 'stairs' ? 10 : 200;
+  };
+  $('#addEntry').onclick = () => {
+    const who = $('#fWho').value;
+    if (!who) return;
+    const v = Math.max(1, parseInt($('#fVal').value, 10) || 1);
+    const meters = $('#fType').value === 'stairs' ? v * 3 : v;
+    data.entries.push({ who, meters, at: Date.now() });
+    render();
+  };
+  render();
+})();
+</script>
 </body>
 </html>

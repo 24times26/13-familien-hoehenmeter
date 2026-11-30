@@ -6,10 +6,10 @@
 
 ## MVP / PoC
 
-- [ ] Familienmitglieder anlegen
-- [ ] Eintrag: Stockwerke (× 3 m) oder Spaziergang mit Höhenmetern
-- [ ] Gemeinsame Summe als Bergbild (Eiger 3967 m) mit Figur
-- [ ] Rangliste in der Familie, lokal gespeichert
+- [x] Familienmitglieder anlegen
+- [x] Eintrag: Stockwerke (× 3 m) oder Spaziergang mit Höhenmetern
+- [x] Gemeinsame Summe als Bergbild (Eiger 3967 m) mit Figur
+- [x] Rangliste in der Familie, lokal gespeichert
 
 **Fertig, wenn** Die Familie sieht ihren gemeinsamen Fortschritt am Berg.
 
@@ -34,8 +34,8 @@ Den Inhalt von [`PROMPT.md`](PROMPT.md) in Claude, ChatGPT oder ein anderes Mode
 
 ## Log
 
-- Modell(e):
-- Aktive Prompting-Zeit:
-- Von Hand korrigiert:
-- Bester Prompt:
+- Modell(e): Vibe Code (mistral-large-4-0), umgesetzt auf Basis von PROMPT.md
+- Aktive Prompting-Zeit: 1 Session
+- Von Hand korrigiert: nein
+- Bester Prompt: PROMPT.md unverändert
 - Link: https://24times26.github.io/13-familien-hoehenmeter/
