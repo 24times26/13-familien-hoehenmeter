@@ -2,7 +2,7 @@
 <html lang="de-CH">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Familien-Höhenmeter · Tür 13 · 24times26</title>
 <style>
   :root { --bg:#0f172a; --fg:#e2e8f0; --mut:#94a3b8; --acc:#fbbf24; }
@@ -31,6 +31,26 @@
   .total { font-size:22px; font-weight:900; color:var(--acc); }
   .hint { color:var(--mut); font-size:14px; line-height:1.5; }
 </style>
+<style>
+:root { --bg:#132424; --fg:#f2f7f2; --mut:#c6d7cf; --acc:#c8e49f; }
+body { padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+header { max-width:640px; margin:auto; padding-top:20px; }
+h1 { font-size:clamp(1.2rem,4.5vw,1.7rem); }
+.wrap { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+.card { margin:0; }
+.card:has(#mountain) { grid-row:1; }
+.member-form { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.member-form input { min-width:0; width:9rem; }
+.member { padding:0 4px 0 12px; }
+.member .x { padding:0; background:transparent; color:#ffb1a9; }
+#remaining { margin:.2rem 0 .65rem; }
+select, input { min-width:0; max-width:100%; }
+</style>
+<style>
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+button:where(:not([disabled])) { min-height: 44px; min-width: 44px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+</style>
 </head>
 <body>
 <header>
@@ -41,8 +61,8 @@
   <div class="card">
     <div class="k" style="font-size:13px;color:var(--mut);font-weight:700;margin-bottom:8px;">Familienmitglieder</div>
     <div class="members" id="members"></div>
-    <div style="display:flex;gap:8px;margin-top:10px;">
-      <input id="newMember" placeholder="Name …" maxlength="16" style="flex:1;">
+    <div class="member-form">
+      <input id="newMember" aria-label="Name des Familienmitglieds" placeholder="Name …" maxlength="16" style="flex:1;">
       <button id="addMember">+ Hinzufügen</button>
     </div>
   </div>
@@ -59,14 +79,17 @@
       </select>
     </label>
     <label id="fValLabel">Stockwerke
-      <input id="fVal" type="number" min="1" max="5000" value="10">
+      <input id="fVal" inputmode="numeric" type="number" min="1" max="5000" value="10">
     </label>
     <button id="addEntry" style="width:100%;">Eintragen</button>
+    <p id="feedback" class="hint" role="status" hidden></p>
+    <button class="ghost small" id="undo" hidden>Letzten Eintrag rückgängig machen</button>
   </div>
 
   <div class="card">
     <div style="font-size:13px;color:var(--mut);font-weight:700;margin-bottom:8px;">Der Eiger (3967 m) – gemeinsamer Fortschritt</div>
-    <canvas id="mountain" width="600" height="360"></canvas>
+    <p id="remaining" class="total"></p>
+    <canvas aria-hidden="true" id="mountain" width="600" height="360"></canvas>
   </div>
 
   <div class="card">
@@ -82,32 +105,55 @@
   const EIGER = 3967;
   let data = load();
   function load() {
-    try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && Array.isArray(d.members)) return d; } catch (e) {}
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY));
+      if (Array.isArray(saved?.members)) return {
+        members: [...new Set(saved.members.filter(name => typeof name === 'string' && name.trim()))],
+        entries: Array.isArray(saved.entries) ? saved.entries.filter(entry => entry && typeof entry.who === 'string'
+          && Number.isSafeInteger(entry.meters) && entry.meters > 0) : []
+      };
+    } catch {}
     return { members: ['Mama', 'Papa', 'Kind'], entries: [] };
   }
-  function save() { localStorage.setItem(KEY, JSON.stringify(data)); }
+  function status(message) { $('#feedback').hidden = !message; $('#feedback').textContent = message; }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(data)); }
+    catch { status('Daten bleiben nur bis zum Schliessen der Seite verfügbar.'); }
+  }
 
   function total() { return data.entries.reduce((s, e) => s + e.meters, 0); }
   function perMember() {
-    const m = {};
+    const m = Object.create(null);
     data.members.forEach(n => m[n] = 0);
     data.entries.forEach(e => { m[e.who] = (m[e.who] || 0) + e.meters; });
     return m;
   }
 
   function render() {
-    save();
+    $('#remaining').textContent = total() >= EIGER ? 'Gipfel erreicht!' : (EIGER - total()).toLocaleString('de-CH') + ' m bis zum Gipfel';
+    $('#undo').hidden = !data.entries.length;
+    $('#addEntry').disabled = !data.members.length;
     $('#total').textContent = total().toLocaleString('de-CH') + ' m / ' + EIGER.toLocaleString('de-CH') + ' m';
     const mb = $('#members'); mb.innerHTML = '';
     data.members.forEach((name, i) => {
       const d = document.createElement('span');
       d.className = 'member';
-      d.innerHTML = esc(name) + ' <span class="x" title="entfernen">✕</span>';
-      d.querySelector('.x').onclick = () => { data.members.splice(i, 1); render(); };
+      d.append(name);
+      const remove = document.createElement('button');
+      remove.className = 'x'; remove.textContent = '×';
+      remove.setAttribute('aria-label', name + ' entfernen');
+      remove.onclick = () => {
+        data.members.splice(i, 1);
+        status('Mitglied entfernt. Bereits gesammelte Höhenmeter bleiben erhalten.');
+        save(); render();
+      };
+      d.append(remove);
       mb.appendChild(d);
     });
-    const sel = $('#fWho'); sel.innerHTML = '';
+    const sel = $('#fWho'), selected = sel.value; sel.innerHTML = '';
     data.members.forEach(n => { const o = document.createElement('option'); o.textContent = n; sel.appendChild(o); });
+    if (data.members.includes(selected)) sel.value = selected;
+    sel.disabled = !data.members.length;
     drawMountain();
     const pm = perMember();
     const rk = $('#rank'); rk.innerHTML = '';
@@ -137,8 +183,8 @@
     ctx.fillText('⛰️ Eiger 3967 m', W * 0.5, H * 0.045 + 4);
     // Figur bei Fortschritt
     const p = Math.min(1, total() / EIGER);
-    const y = H - (H * 0.94) * p - H * 0.03;
-    const x = W * 0.5 - (W * 0.5) * p * 0.9; // läuft die linke Flanke hoch
+    const y = H * (0.93 - 0.75 * p);
+    const x = W * (0.10 + 0.40 * p); // läuft die linke Flanke hoch
     ctx.font = '30px serif';
     ctx.fillText(p >= 1 ? '🏆' : '🚶', x, y);
     ctx.fillStyle = '#4ade80'; ctx.font = 'bold 15px system-ui';
@@ -151,7 +197,16 @@
 
   $('#addMember').onclick = () => {
     const v = $('#newMember').value.trim();
-    if (v && !data.members.includes(v)) { data.members.push(v); $('#newMember').value = ''; render(); }
+    if (!v || data.members.includes(v)) { status('Gib einen neuen Namen ein.'); return; }
+    data.members.push(v); $('#newMember').value = '';
+    status(v + ' hinzugefügt.'); save(); render(); $('#fWho').value = v;
+  };
+  $('#newMember').addEventListener('keydown', e => { if (e.key === 'Enter') $('#addMember').click(); });
+  $('#undo').onclick = () => {
+    const entry = data.entries.pop();
+    if (!entry) return;
+    status('Eintrag für ' + entry.who + ' rückgängig gemacht.');
+    save(); render();
   };
   $('#fType').onchange = () => {
     $('#fValLabel').firstChild.textContent = $('#fType').value === 'stairs' ? 'Stockwerke' : 'Höhenmeter (m)';
@@ -160,10 +215,11 @@
   $('#addEntry').onclick = () => {
     const who = $('#fWho').value;
     if (!who) return;
-    const v = Math.max(1, parseInt($('#fVal').value, 10) || 1);
+    const v = $('#fVal').valueAsNumber;
+    if (!Number.isInteger(v) || v < 1 || v > 5000) { status('Gib eine ganze Zahl von 1 bis 5000 ein.'); return; }
     const meters = $('#fType').value === 'stairs' ? v * 3 : v;
     data.entries.push({ who, meters, at: Date.now() });
-    render();
+    status(meters + " m für " + who + " eingetragen."); save(); render();
   };
   render();
 })();
